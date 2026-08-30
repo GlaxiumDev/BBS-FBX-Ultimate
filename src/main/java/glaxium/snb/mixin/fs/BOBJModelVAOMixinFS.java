@@ -64,6 +64,21 @@ public abstract class BOBJModelVAOMixinFS
         return CurrentEmoticonArmor.tint(bbsFbx$meshName(), 2, value);
     }
 
+    @org.spongepowered.asm.mixin.injection.Redirect(
+            method = "render",
+            at = @At(
+                    value = "INVOKE",
+                    target = "Lmchorse/bbs_mod/client/BBSShaders;getModelLayer(Lmchorse/bbs_mod/client/BBSShaders$ModelVariant;Lnet/minecraft/util/Identifier;)Lnet/minecraft/client/render/RenderLayer;"
+            ),
+            remap = false
+    )
+    private net.minecraft.client.render.RenderLayer bbsFbx$redirectPreviewLayer(
+            mchorse.bbs_mod.client.BBSShaders.ModelVariant variant,
+            net.minecraft.util.Identifier defaultTexture)
+    {
+        return mchorse.bbs_mod.client.BBSShaders.getBoundModelLayer(variant);
+    }
+
     private String bbsFbx$meshName()
     {
         return this.data == null || this.data.mesh == null ? null : this.data.mesh.name;

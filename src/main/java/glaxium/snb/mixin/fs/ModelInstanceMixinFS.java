@@ -97,24 +97,30 @@ public abstract class ModelInstanceMixinFS implements IMaterialTextureHolder
         List<String> names = null;
         Link[] defaults = null;
 
-        if (this.model instanceof IFbxModel fbxModel)
-        {
-            FBXCompiledData data = fbxModel.bbsFbx$getFbxData();
-
-            if (data != null && data.materialNames != null && data.materialNames.length > 0)
-            {
-                names = List.of(data.materialNames);
-                defaults = data.materialTextures;
-            }
-        }
-        else if (this.model instanceof mchorse.bbs_mod.cubic.model.bobj.BOBJModel bobjModel)
+        if (this.model instanceof mchorse.bbs_mod.cubic.model.bobj.BOBJModel bobjModel)
         {
             List<String> bobjNames = new java.util.ArrayList<>();
+            if (this.model instanceof IFbxModel fbxModel)
+            {
+                FBXCompiledData data = fbxModel.bbsFbx$getFbxData();
+                if (data != null && data.materialNames != null)
+                {
+                    for (String m : data.materialNames)
+                    {
+                        if (m != null && !bobjNames.contains(m)) bobjNames.add(m);
+                    }
+                    defaults = data.materialTextures;
+                }
+            }
+
             for (BOBJModelVAO vao : bobjModel.getVaos())
             {
                 if (vao.data != null && vao.data.mesh != null && vao.data.mesh.name != null)
                 {
-                    bobjNames.add(vao.data.mesh.name);
+                    if (!bobjNames.contains(vao.data.mesh.name))
+                    {
+                        bobjNames.add(vao.data.mesh.name);
+                    }
                 }
             }
             if (!bobjNames.isEmpty())
@@ -122,9 +128,9 @@ public abstract class ModelInstanceMixinFS implements IMaterialTextureHolder
                 names = bobjNames;
             }
         }
-        else if (this.model instanceof IModelMaterialTextures cubic)
+        else if (this.model instanceof IModelMaterialTextures matHolder)
         {
-            names = cubic.bbsFbx$getMaterials();
+            names = matHolder.bbsFbx$getMaterials();
         }
 
         if (names == null || names.isEmpty())
