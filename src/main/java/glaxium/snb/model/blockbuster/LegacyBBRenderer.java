@@ -305,7 +305,7 @@ public final class LegacyBBRenderer
                 float nx = mesh.normData.length >= i * 3 + 3 ? mesh.normData[i * 3] : 0F;
                 float ny = mesh.normData.length >= i * 3 + 3 ? mesh.normData[i * 3 + 1] : 1F;
                 float nz = mesh.normData.length >= i * 3 + 3 ? mesh.normData[i * 3 + 2] : 0F;
-                float x = -px + limb.origin.x;
+                float x = px - limb.origin.x;
                 float y = -py + limb.origin.y;
                 float z = pz - limb.origin.z;
 
