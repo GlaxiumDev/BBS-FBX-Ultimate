@@ -317,7 +317,7 @@ public final class LegacyBBRenderer
                 float tu = mesh.texData.length >= i * 2 + 2 ? mesh.texData[i * 2] : 0F;
                 float tv = mesh.texData.length >= i * 2 + 2 ? mesh.texData[i * 2 + 1] : 0F;
                 vertex(buffer, matrices, x, y, z, tu, tv,
-                        nx, -ny, nz, red, green, blue, alpha, light, overlay);
+                        nx, ny, nz, red, green, blue, alpha, light, overlay);
             }
 
             BuiltBuffer built = buffer.endNullable();
@@ -380,7 +380,7 @@ public final class LegacyBBRenderer
                 .texture(u, v)
                 .overlay(overlay)
                 .light(light)
-                .normal(matrices.peek(), nx, ny, nz);
+                .normal(matrices.peek(), -nx, -ny, nz);
     }
 
     private static float[] normal(float[] a, float[] b, float[] c)
