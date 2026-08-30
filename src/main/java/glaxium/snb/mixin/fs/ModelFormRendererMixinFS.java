@@ -58,4 +58,26 @@ public abstract class ModelFormRendererMixinFS
         CurrentModelTexture.pop();
         CurrentEmoticonArmor.pop();
     }
+
+    @Inject(method = "renderUIPreview", at = @At("HEAD"), remap = false)
+    private void bbsFbx$ensurePreviewTexture(
+            MatrixStack stack, float x, float y, int w, int h, int color, int overlay, CallbackInfo ci)
+    {
+        Form form = ((FormRendererAccessor) (Object) this).bbsFbx$getForm();
+        if (form instanceof ModelForm modelForm)
+        {
+            ModelInstance model = ModelFormRenderer.getModel(modelForm);
+            if (model != null && model.getTexture() == null && modelForm.texture.get() == null)
+            {
+                if (!model.materialTextures.isEmpty())
+                {
+                    model.baseTexture = model.materialTextures.values().iterator().next();
+                }
+                else
+                {
+                    model.baseTexture = mchorse.bbs_mod.resources.Link.bbs("textures/default_skin.png");
+                }
+            }
+        }
+    }
 }
