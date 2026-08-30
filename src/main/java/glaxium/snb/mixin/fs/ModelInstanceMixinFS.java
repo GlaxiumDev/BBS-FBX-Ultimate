@@ -107,6 +107,21 @@ public abstract class ModelInstanceMixinFS implements IMaterialTextureHolder
                 defaults = data.materialTextures;
             }
         }
+        else if (this.model instanceof mchorse.bbs_mod.cubic.model.bobj.BOBJModel bobjModel)
+        {
+            List<String> bobjNames = new java.util.ArrayList<>();
+            for (BOBJModelVAO vao : bobjModel.getVaos())
+            {
+                if (vao.data != null && vao.data.mesh != null && vao.data.mesh.name != null)
+                {
+                    bobjNames.add(vao.data.mesh.name);
+                }
+            }
+            if (!bobjNames.isEmpty())
+            {
+                names = bobjNames;
+            }
+        }
         else if (this.model instanceof IModelMaterialTextures cubic)
         {
             names = cubic.bbsFbx$getMaterials();

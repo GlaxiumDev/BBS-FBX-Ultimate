@@ -2,14 +2,18 @@ package glaxium.snb.model.blockbuster;
 
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.VertexFormat;
-import glaxium.snb.render.TextureBindRestore;
-import glaxium.snb.render.MaterialTextureDelegate;
 import glaxium.snb.render.CurrentModelTexture;
+import glaxium.snb.render.MaterialTextureDelegate;
+import glaxium.snb.render.TextureBindRestore;
 import mchorse.bbs_mod.BBSModClient;
 import mchorse.bbs_mod.client.BBSShaders;
 import mchorse.bbs_mod.client.render.picker.BBSPickerRenderer;
 import mchorse.bbs_mod.cubic.data.model.ModelGroup;
+import mchorse.bbs_mod.cubic.render.vao.ModelVAORenderer;
+import mchorse.bbs_mod.forms.FormTranslucentQueue;
 import mchorse.bbs_mod.forms.renderers.utils.MatrixCache;
+import mchorse.bbs_mod.graphics.ModelPreviewRenderer;
+import mchorse.bbs_mod.graphics.texture.Texture;
 import mchorse.bbs_mod.obj.MeshOBJ;
 import mchorse.bbs_mod.obj.MeshesOBJ;
 import mchorse.bbs_mod.resources.Link;
@@ -53,21 +57,34 @@ public final class LegacyBBRenderer
             BBSPickerRenderer.setTarget(stencil.objectIndex);
         }
 
-        TextureBindRestore.Snapshot texture = TextureBindRestore.capture();
+        TextureBindRestore.Snapshot textureSnapshot = TextureBindRestore.capture();
 
         try
         {
             Link selectedTexture = CurrentModelTexture.current();
-            DrawState drawState = new DrawState(stencil == null, selectedTexture);
+            if (selectedTexture == null)
+            {
+                selectedTexture = model.defaultTexture();
+            }
+
+            if (selectedTexture != null)
+            {
+                bindSampler0(selectedTexture);
+            }
+
             matrices.push();
             try
             {
                 applyOuterTransform(matrices);
 
+                DrawContext context = new DrawContext(model, matrices, color, light, overlay, stencil, selectedTexture);
+
                 for (String root : model.roots)
                 {
-                    renderNode(model, root, matrices, color, light, overlay, stencil, true, drawState);
+                    renderNode(context, root, true);
                 }
+
+                context.flushQuads();
             }
             finally
             {
@@ -76,89 +93,67 @@ public final class LegacyBBRenderer
         }
         finally
         {
-            TextureBindRestore.restore(texture);
+            TextureBindRestore.restore(textureSnapshot);
         }
     }
 
     private static void renderNode(
-            LegacyBBModel model, String name, MatrixStack matrices,
-            Color color, int light, int overlay,
-            StencilMap stencil, boolean root, DrawState drawState)
+            DrawContext context, String name, boolean root)
     {
-        ModelGroup group = model.group(name);
-        BlockbusterModelLoader.LegacyLimb limb = model.data.limbs.get(name);
+        ModelGroup group = context.model.group(name);
+        BlockbusterModelLoader.LegacyLimb limb = context.model.data.limbs.get(name);
         if (group == null || limb == null) return;
 
-        matrices.push();
-        applyTransform(matrices, group, root);
+        context.matrices.push();
+        applyTransform(context.matrices, group, root);
 
         if (group.visible && limb.opacity > 0F)
         {
-            /* Never inherit Sampler0 from the editor's preceding gizmo or
-             * picking draw. Some legacy OBJ groups contain an unmaterialed
-             * mesh, and inheriting that state made exactly one arbitrary
-             * limb render with the black picker texture in edit mode. */
-            bindModelTexture(drawState);
             int effectiveLight = limb.lighting
-                    ? light
-                    : (light & 0xffff0000) | LightmapTextureManager.MAX_BLOCK_LIGHT_COORDINATE;
-            if (stencil != null)
+                    ? context.light
+                    : (context.light & 0xffff0000) | LightmapTextureManager.MAX_BLOCK_LIGHT_COORDINATE;
+            if (context.stencil != null)
             {
-                effectiveLight = stencil.increment ? model.pickerIndex(name) : 0;
+                effectiveLight = context.stencil.increment ? context.model.pickerIndex(name) : 0;
             }
-            float alpha = color.a * limb.opacity;
-            MeshesOBJ meshes = model.objMeshes.get(name);
+            float alpha = context.color.a * limb.opacity;
+            MeshesOBJ meshes = context.model.objMeshes.get(name);
 
             if (meshes != null)
             {
-                renderObj(model, name, limb, meshes, matrices, color.r, color.g, color.b, alpha,
-                        effectiveLight, overlay, stencil != null, drawState);
+                for (int meshIndex = 0; meshIndex < meshes.meshes.size(); meshIndex++)
+                {
+                    MeshOBJ mesh = meshes.meshes.get(meshIndex);
+                    Link link = context.currentTexture;
+
+                    if (mesh.material != null)
+                    {
+                        Link materialTexture = MaterialTextureDelegate.resolveMaterialTexture(context.model, mesh.material.name);
+                        if (materialTexture != null) link = materialTexture;
+                    }
+
+                    context.drawTriangles(mesh, link, context.matrices, limb,
+                            context.color.r, context.color.g, context.color.b, alpha, effectiveLight, context.overlay);
+                }
             }
             else
             {
-                if (stencil == null && drawState.warmFirstGeometry)
+                context.ensureQuadsBuffer(context.currentTexture);
+                if (!limb.is3D || !LegacyBBExtruder.render(context.quadsBuffer, context.model, name, limb, context.currentTexture,
+                        context.matrices, context.color.r, context.color.g, context.color.b, alpha, effectiveLight, context.overlay))
                 {
-                    drawState.warmFirstGeometry = false;
-                    GL30.glColorMask(false, false, false, false);
-                    GL30.glDepthMask(false);
-
-                    try
-                    {
-                        renderNonObj(model, name, limb, drawState.modelTexture, matrices,
-                                color.r, color.g, color.b, alpha, effectiveLight, overlay);
-                    }
-                    finally
-                    {
-                        GL30.glColorMask(true, true, true, true);
-                        GL30.glDepthMask(true);
-                    }
-
-                    bindModelTexture(drawState);
+                    renderCube(context.quadsBuffer, context.model, limb, context.matrices,
+                            context.color.r, context.color.g, context.color.b, alpha, effectiveLight, context.overlay);
                 }
-
-                renderNonObj(model, name, limb, drawState.modelTexture, matrices,
-                        color.r, color.g, color.b, alpha, effectiveLight, overlay);
             }
         }
 
-        for (String child : model.children.getOrDefault(name, List.of()))
+        for (String child : context.model.children.getOrDefault(name, List.of()))
         {
-            renderNode(model, child, matrices, color, light, overlay, stencil, false, drawState);
+            renderNode(context, child, false);
         }
 
-        matrices.pop();
-    }
-
-    private static void renderNonObj(
-            LegacyBBModel model, String name, BlockbusterModelLoader.LegacyLimb limb, Link texture,
-            MatrixStack matrices,
-            float red, float green, float blue, float alpha, int light, int overlay)
-    {
-        if (!limb.is3D || !LegacyBBExtruder.render(model, name, limb, texture, matrices,
-                red, green, blue, alpha, light, overlay))
-        {
-            renderCube(model, limb, matrices, red, green, blue, alpha, light, overlay);
-        }
+        context.matrices.pop();
     }
 
     /** BB 2.7 transform: translate, then rotate Z/Y/X, then scale. */
@@ -175,6 +170,7 @@ public final class LegacyBBRenderer
     }
 
     private static void renderCube(
+            BufferBuilder buffer,
             LegacyBBModel model, BlockbusterModelLoader.LegacyLimb limb,
             MatrixStack matrices,
             float red, float green, float blue, float alpha, int light, int overlay)
@@ -209,8 +205,6 @@ public final class LegacyBBRenderer
                 {u+d,v+d,u+d+w,v+d+h},{u+d+w+d,v+d,u+d+w+d+w,v+d+h}
         };
 
-        BufferBuilder buffer = begin(VertexFormat.DrawMode.QUADS);
-
         for (int f = 0; f < 6; f++)
         {
             int[] indices = faces[f].clone();
@@ -236,102 +230,107 @@ public final class LegacyBBRenderer
                         uv[i][0], uv[i][1], normal[0], normal[1], normal[2], red, green, blue, alpha, light, overlay);
             }
         }
-
-        draw(buffer);
     }
 
-    private static void renderObj(
-            LegacyBBModel model, String groupName, BlockbusterModelLoader.LegacyLimb limb, MeshesOBJ meshes,
-            MatrixStack matrices,
-            float red, float green, float blue, float alpha, int light, int overlay,
-            boolean picking, DrawState drawState)
+    private static final class DrawContext
     {
-        for (int meshIndex = 0; meshIndex < meshes.meshes.size(); meshIndex++)
+        final LegacyBBModel model;
+        final MatrixStack matrices;
+        final Color color;
+        final int light;
+        final int overlay;
+        final StencilMap stencil;
+        Link currentTexture;
+        BufferBuilder quadsBuffer;
+
+        DrawContext(LegacyBBModel model, MatrixStack matrices, Color color, int light, int overlay, StencilMap stencil, Link initialTexture)
         {
-            MeshOBJ mesh = meshes.meshes.get(meshIndex);
-            Link link = null;
-
-            if (mesh.material != null)
-            {
-                Link materialTexture = MaterialTextureDelegate.resolveMaterialTexture(model, mesh.material.name);
-                if (materialTexture != null) link = materialTexture;
-            }
-
-            /* Rebind for every mesh, including meshes without a material.
-             * A previous mesh may have selected a generated solid-color link. */
-            if (link != null) bindSampler0(link);
-            else bindModelTexture(drawState);
-
-            if (!picking && drawState.warmFirstGeometry)
-            {
-                drawState.warmFirstGeometry = false;
-                GL30.glColorMask(false, false, false, false);
-                GL30.glDepthMask(false);
-
-                try
-                {
-                    drawObjMesh(model, limb, mesh, matrices,
-                            red, green, blue, alpha, light, overlay);
-                }
-                finally
-                {
-                    GL30.glColorMask(true, true, true, true);
-                    GL30.glDepthMask(true);
-                }
-
-                if (link != null) bindSampler0(link);
-                else bindModelTexture(drawState);
-            }
-
-            drawObjMesh(model, limb, mesh, matrices,
-                    red, green, blue, alpha, light, overlay);
-        }
-    }
-
-    private static void drawObjMesh(
-            LegacyBBModel model, BlockbusterModelLoader.LegacyLimb limb, MeshOBJ mesh,
-            MatrixStack matrices,
-            float red, float green, float blue, float alpha, int light, int overlay)
-    {
-        BufferBuilder buffer = begin(VertexFormat.DrawMode.TRIANGLES);
-        int vertices = mesh.posData.length / 3;
-
-        for (int i = 0; i < vertices; i++)
-        {
-            float px = mesh.posData[i * 3];
-            float py = mesh.posData[i * 3 + 1];
-            float pz = mesh.posData[i * 3 + 2];
-            float nx = mesh.normData.length >= i * 3 + 3 ? mesh.normData[i * 3] : 0F;
-            float ny = mesh.normData.length >= i * 3 + 3 ? mesh.normData[i * 3 + 1] : 1F;
-            float nz = mesh.normData.length >= i * 3 + 3 ? mesh.normData[i * 3 + 2] : 0F;
-            float x = px - limb.origin.x;
-            float y = -py + limb.origin.y;
-            float z = pz - limb.origin.z;
-
-            if (!model.data.legacyObj)
-            {
-                x = -px + limb.origin.x;
-                nx = -nx;
-            }
-
-            float tu = mesh.texData.length >= i * 2 + 2 ? mesh.texData[i * 2] : 0F;
-            float tv = mesh.texData.length >= i * 2 + 2 ? mesh.texData[i * 2 + 1] : 0F;
-            vertex(buffer, matrices, x, y, z, tu, tv,
-                    nx, -ny, nz, red, green, blue, alpha, light, overlay);
+            this.model = model;
+            this.matrices = matrices;
+            this.color = color;
+            this.light = light;
+            this.overlay = overlay;
+            this.stencil = stencil;
+            this.currentTexture = initialTexture;
+            this.quadsBuffer = begin(VertexFormat.DrawMode.QUADS);
         }
 
-        draw(buffer);
-    }
-
-    private static final class DrawState
-    {
-        private boolean warmFirstGeometry;
-        private final Link modelTexture;
-
-        private DrawState(boolean warmFirstGeometry, Link modelTexture)
+        void ensureQuadsBuffer(Link texture)
         {
-            this.warmFirstGeometry = warmFirstGeometry;
-            this.modelTexture = modelTexture;
+            if (this.currentTexture != texture)
+            {
+                flushQuads();
+                this.currentTexture = texture;
+                if (texture != null)
+                {
+                    bindSampler0(texture);
+                }
+                this.quadsBuffer = begin(VertexFormat.DrawMode.QUADS);
+            }
+            else if (this.quadsBuffer == null)
+            {
+                this.quadsBuffer = begin(VertexFormat.DrawMode.QUADS);
+            }
+        }
+
+        void flushQuads()
+        {
+            if (this.quadsBuffer != null)
+            {
+                BuiltBuffer built = this.quadsBuffer.endNullable();
+                this.quadsBuffer = null;
+                if (built != null)
+                {
+                    submitBuffer(built, this.matrices, this.stencil, this.color.a);
+                }
+            }
+        }
+
+        void drawTriangles(MeshOBJ mesh, Link texture, MatrixStack matrices, BlockbusterModelLoader.LegacyLimb limb, float red, float green, float blue, float alpha, int light, int overlay)
+        {
+            flushQuads();
+            if (texture != null)
+            {
+                bindSampler0(texture);
+            }
+
+            BufferBuilder buffer = begin(VertexFormat.DrawMode.TRIANGLES);
+            int vertices = mesh.posData.length / 3;
+
+            for (int i = 0; i < vertices; i++)
+            {
+                float px = mesh.posData[i * 3];
+                float py = mesh.posData[i * 3 + 1];
+                float pz = mesh.posData[i * 3 + 2];
+                float nx = mesh.normData.length >= i * 3 + 3 ? mesh.normData[i * 3] : 0F;
+                float ny = mesh.normData.length >= i * 3 + 3 ? mesh.normData[i * 3 + 1] : 1F;
+                float nz = mesh.normData.length >= i * 3 + 3 ? mesh.normData[i * 3 + 2] : 0F;
+                float x = px - limb.origin.x;
+                float y = -py + limb.origin.y;
+                float z = pz - limb.origin.z;
+
+                if (!this.model.data.legacyObj)
+                {
+                    x = -px + limb.origin.x;
+                    nx = -nx;
+                }
+
+                float tu = mesh.texData.length >= i * 2 + 2 ? mesh.texData[i * 2] : 0F;
+                float tv = mesh.texData.length >= i * 2 + 2 ? mesh.texData[i * 2 + 1] : 0F;
+                vertex(buffer, matrices, x, y, z, tu, tv,
+                        nx, -ny, nz, red, green, blue, alpha, light, overlay);
+            }
+
+            BuiltBuffer built = buffer.endNullable();
+            if (built != null)
+            {
+                submitBuffer(built, matrices, this.stencil, alpha);
+            }
+
+            if (this.currentTexture != null)
+            {
+                bindSampler0(this.currentTexture);
+            }
         }
     }
 
@@ -350,29 +349,24 @@ public final class LegacyBBRenderer
         }
     }
 
-    private static void bindModelTexture(DrawState state)
+    static void submitBuffer(BuiltBuffer built, MatrixStack matrices, StencilMap stencil, float alpha)
     {
-        if (state.modelTexture != null) bindSampler0(state.modelTexture);
-    }
-
-    static void draw(BufferBuilder buffer)
-    {
-        draw(buffer, null);
-    }
-
-    static void draw(BufferBuilder buffer, StencilMap stencil)
-    {
-        BuiltBuffer built = buffer.endNullable();
-        if (built == null) return;
-
         if (stencil != null)
         {
             BBSPickerRenderer.draw(BBSShaders.getPickerModelsProgram(), built, RenderSystem.getModelViewMatrix());
         }
+        else if (ModelPreviewRenderer.ACTIVE && ModelPreviewRenderer.TEXTURE != null)
+        {
+            RenderLayer layer = BBSShaders.getModelLayer(BBSShaders.ModelVariant.SINGLE.withCull(true), ModelPreviewRenderer.TEXTURE);
+            layer.draw(built);
+        }
         else
         {
-            RenderLayer layer = BBSShaders.getBoundModelLayer();
-            layer.draw(built);
+            BBSShaders.ModelVariant variant = new BBSShaders.ModelVariant(0, true, true);
+            Texture texture = BBSModClient.getTextures().getLastBound();
+            Matrix4f view = ModelVAORenderer.captureModelView(matrices);
+            Vector3f translation = view.getTranslation(new Vector3f());
+            FormTranslucentQueue.submit(built, variant, texture, alpha, stencil, translation);
         }
     }
 

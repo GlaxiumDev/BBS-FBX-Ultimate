@@ -22,6 +22,7 @@ import mchorse.bbs_mod.resources.Link;
 import java.io.File;
 import java.io.InputStream;
 import java.lang.reflect.Constructor;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -200,7 +201,21 @@ public class FBXModelLoader implements IModelLoader
                 armature.initArmature();
             }
 
-            BOBJModel bobjModel = createModel(armature, merged);
+            List<CompiledData> compiledMeshes = new ArrayList<>();
+            for (BOBJMesh mesh : data.meshes)
+            {
+                if (mesh.armature == armature || armature == null)
+                {
+                    compiledMeshes.add(FBXMeshCompiler.compile(data, mesh));
+                }
+            }
+
+            if (compiledMeshes.isEmpty())
+            {
+                compiledMeshes.add(merged);
+            }
+
+            BOBJModel bobjModel = createModel(armature, compiledMeshes, false);
 
             IFbxModel fbxModel = (IFbxModel) bobjModel;
             fbxModel.bbsFbx$setFbxData(merged);
@@ -232,50 +247,26 @@ public class FBXModelLoader implements IModelLoader
         return null;
     }
 
-    /**
-     * Builds a {@code BOBJModel} through whichever constructor the ACTIVE
-     * fork's jar actually has. FS's {@code (BOBJArmature, List<CompiledData>,
-     * boolean)} is tried first (the list wraps the single merged
-     * {@code CompiledData} -- one VAO, byte-for-byte the same layout as
-     * Base/CML's single-VAO model); Base/CML's {@code (BOBJArmature,
-     * CompiledData, boolean)} is the fallback. Both constructors are found
-     * by erased types, so this never needs to know which fork it's on and
-     * compiles against any one jar.
-     */
     public static BOBJModel createModel(BOBJArmature armature, FBXCompiledData merged)
     {
-        return createModel(armature, merged, false);
+        return createModel(armature, List.of(merged), false);
     }
 
-    /**
-     * {@code simple} is the {@code BOBJModel} constructor's "Simple+ model"
-     * flag: true makes the model's setup build a
-     * {@code BOBJModelSimpleVAO}, whose {@code processData} applies the
-     * sharp 90-degree UV-based hinge to Simple+ body parts. The native
-     * loaders pass {@code id.startsWith("emoticons") && id.endsWith("_simple")},
-     * so the addon's Base/CML loader must pass the same or those models
-     * silently lose their hinge (they get a plain VAO with a no-op
-     * {@code processData} instead).
-     */
-    public static BOBJModel createModel(BOBJArmature armature, FBXCompiledData merged, boolean simple)
+    public static BOBJModel createModel(BOBJArmature armature, List<? extends CompiledData> meshes, boolean simple)
     {
         try
         {
             Constructor<BOBJModel> listCtor = BOBJModel.class.getConstructor(BOBJArmature.class, List.class, boolean.class);
 
-            return listCtor.newInstance(armature, List.of(merged), simple);
-        }
-        catch (NoSuchMethodException e)
-        {
-            return singleCompiledDataModel(armature, merged, simple);
+            return listCtor.newInstance(armature, meshes, simple);
         }
         catch (ReflectiveOperationException e)
         {
-            return singleCompiledDataModel(armature, merged, simple);
+            return singleCompiledDataModel(armature, meshes.get(0), simple);
         }
     }
 
-    private static BOBJModel singleCompiledDataModel(BOBJArmature armature, FBXCompiledData merged, boolean simple)
+    private static BOBJModel singleCompiledDataModel(BOBJArmature armature, CompiledData merged, boolean simple)
     {
         try
         {

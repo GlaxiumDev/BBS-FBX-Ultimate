@@ -90,8 +90,9 @@ final class LegacyBBExtruder
     }
 
     static boolean render(
-            LegacyBBModel model, String name, BlockbusterModelLoader.LegacyLimb limb, Link selectedTexture,
-            MatrixStack matrices,
+            BufferBuilder buffer,
+            LegacyBBModel model, String name, BlockbusterModelLoader.LegacyLimb limb,
+            Link selectedTexture, MatrixStack matrices,
             float red, float green, float blue, float alpha, int light, int overlay)
     {
         Link texture = selectedTexture != null ? selectedTexture : model.defaultTexture();
@@ -101,7 +102,6 @@ final class LegacyBBExtruder
 
         if (mesh == null) return false;
 
-        BufferBuilder buffer = LegacyBBRenderer.begin(VertexFormat.DrawMode.QUADS);
         for (Vertex vertex : mesh.vertices)
         {
             LegacyBBRenderer.vertex(buffer, matrices,
@@ -109,7 +109,6 @@ final class LegacyBBExtruder
                     vertex.nx, vertex.ny, vertex.nz,
                     red, green, blue, alpha, light, overlay);
         }
-        LegacyBBRenderer.draw(buffer);
         return true;
     }
 
