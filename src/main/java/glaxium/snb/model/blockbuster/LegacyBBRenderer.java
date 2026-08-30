@@ -305,15 +305,9 @@ public final class LegacyBBRenderer
                 float nx = mesh.normData.length >= i * 3 + 3 ? mesh.normData[i * 3] : 0F;
                 float ny = mesh.normData.length >= i * 3 + 3 ? mesh.normData[i * 3 + 1] : 1F;
                 float nz = mesh.normData.length >= i * 3 + 3 ? mesh.normData[i * 3 + 2] : 0F;
-                float x = px - limb.origin.x;
+                float x = -px + limb.origin.x;
                 float y = -py + limb.origin.y;
                 float z = pz - limb.origin.z;
-
-                if (!this.model.data.legacyObj)
-                {
-                    x = -px + limb.origin.x;
-                    nx = -nx;
-                }
 
                 float tu = mesh.texData.length >= i * 2 + 2 ? mesh.texData[i * 2] : 0F;
                 float tv = mesh.texData.length >= i * 2 + 2 ? mesh.texData[i * 2 + 1] : 0F;
