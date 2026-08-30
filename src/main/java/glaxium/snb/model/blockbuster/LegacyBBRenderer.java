@@ -314,15 +314,11 @@ public final class LegacyBBRenderer
                     x = -px + limb.origin.x;
                     nx = -nx;
                 }
-                else
-                {
-                    nx = -nx;
-                }
 
                 float tu = mesh.texData.length >= i * 2 + 2 ? mesh.texData[i * 2] : 0F;
                 float tv = mesh.texData.length >= i * 2 + 2 ? mesh.texData[i * 2 + 1] : 0F;
                 vertex(buffer, matrices, x, y, z, tu, tv,
-                        nx, -ny, nz, red, green, blue, alpha, light, overlay);
+                        nx, ny, nz, red, green, blue, alpha, light, overlay);
             }
 
             BuiltBuffer built = buffer.endNullable();
@@ -381,7 +377,7 @@ public final class LegacyBBRenderer
     {
         Matrix4f position = matrices.peek().getPositionMatrix();
         Matrix3f normal = matrices.peek().getNormalMatrix();
-        Vector3f transformed = normal.transform(nx, ny, nz, new Vector3f());
+        Vector3f transformed = normal.transform(-nx, -ny, nz, new Vector3f());
 
         buffer.vertex(position, x, y, z)
                 .color(red, green, blue, alpha)
@@ -395,7 +391,7 @@ public final class LegacyBBRenderer
     {
         Vector3f one = new Vector3f(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
         Vector3f two = new Vector3f(c[0] - b[0], c[1] - b[1], c[2] - b[2]);
-        Vector3f normal = one.cross(two).normalize();
+        Vector3f normal = two.cross(one).normalize();
         return new float[] {normal.x, normal.y, normal.z};
     }
 
