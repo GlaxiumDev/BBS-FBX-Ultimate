@@ -30,6 +30,7 @@ import org.joml.Matrix3f;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
+import org.joml.Vector4f;
 import org.lwjgl.opengl.GL30;
 
 import java.util.List;
@@ -375,12 +376,20 @@ public final class LegacyBBRenderer
             float red, float green, float blue, float alpha, int light, int overlay)
     {
         Matrix4f position = matrices.peek().getPositionMatrix();
-        buffer.vertex(position, x, y, z)
+        Matrix3f normal = matrices.peek().getNormalMatrix();
+
+        Vector4f v4 = new Vector4f(x, y, z, 1.0F);
+        position.transform(v4);
+
+        Vector3f v3 = new Vector3f(-nx, -ny, nz);
+        normal.transform(v3);
+
+        buffer.vertex(v4.x, v4.y, v4.z)
                 .color(red, green, blue, alpha)
                 .texture(u, v)
                 .overlay(overlay)
                 .light(light)
-                .normal(matrices.peek(), -nx, -ny, nz);
+                .normal(v3.x, v3.y, v3.z);
     }
 
     private static float[] normal(float[] a, float[] b, float[] c)
