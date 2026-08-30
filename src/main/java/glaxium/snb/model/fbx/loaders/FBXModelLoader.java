@@ -233,6 +233,10 @@ public class FBXModelLoader implements IModelLoader
                 {
                     textureLink = FBXTextureResolverCML.colorLink(solidColor);
                 }
+                else if (merged.materialTextures != null && merged.materialTextures.length > 0 && merged.materialTextures[0] != null)
+                {
+                    textureLink = merged.materialTextures[0];
+                }
             }
 
             ModelInstance modelInstance = new ModelInstance(id, bobjModel, animations, textureLink);
