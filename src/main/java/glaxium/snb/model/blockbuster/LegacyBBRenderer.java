@@ -403,7 +403,7 @@ public final class LegacyBBRenderer
 
     private static void applyOuterTransform(MatrixStack matrices)
     {
-        matrices.scale(-1F, -1F, 1F);
+        matrices.multiply(new Quaternionf().rotationZ((float) Math.PI));
         matrices.translate(0F, -1.501F, 0F);
     }
 
