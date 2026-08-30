@@ -206,6 +206,15 @@ public final class LegacyBBRenderer
                 {u+d,v+d,u+d+w,v+d+h},{u+d+w+d,v+d,u+d+w+d+w,v+d+h}
         };
 
+        float[][] cubeNormals = {
+                {-1F, 0F, 0F},
+                {1F, 0F, 0F},
+                {0F, 1F, 0F},
+                {0F, -1F, 0F},
+                {0F, 0F, 1F},
+                {0F, 0F, -1F}
+        };
+
         for (int f = 0; f < 6; f++)
         {
             int[] indices = faces[f].clone();
@@ -217,7 +226,7 @@ public final class LegacyBBRenderer
                 }
             }
 
-            float[] normal = normal(p[indices[0]], p[indices[1]], p[indices[2]]);
+            float[] normal = cubeNormals[f];
             float u1 = rect[f][0] / model.data.texture.x;
             float v1 = rect[f][1] / model.data.texture.y;
             float u2 = rect[f][2] / model.data.texture.x;
