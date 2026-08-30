@@ -18,7 +18,6 @@ import mchorse.bbs_mod.resources.Link;
 import mchorse.bbs_mod.ui.framework.elements.utils.StencilMap;
 import mchorse.bbs_mod.utils.colors.Color;
 
-import net.minecraft.client.gl.ShaderProgram;
 import net.minecraft.client.util.math.MatrixStack;
 
 import org.spongepowered.asm.mixin.Mixin;
@@ -31,7 +30,6 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
-import java.util.function.Supplier;
 
 /**
  * FS variant of the shape-key hook-up redirect. See
@@ -74,13 +72,13 @@ public abstract class ModelInstanceMixinFS implements IMaterialTextureHolder
 
     @Inject(method = "render", at = @At("HEAD"), cancellable = true, remap = false)
     private void bbsFbx$renderLegacyBB(
-            MatrixStack stack, Supplier<ShaderProgram> program, Color color,
+            MatrixStack stack, Color color,
             int light, int overlay, StencilMap stencilMap, ShapeKeys keys,
             Function<String, Link> textureResolver, CallbackInfo ci)
     {
         if (this.model instanceof LegacyBBModel legacy)
         {
-            LegacyBBRenderer.render(legacy, stack, program, color, light, overlay, stencilMap);
+            LegacyBBRenderer.render(legacy, stack, color, light, overlay, stencilMap);
             ci.cancel();
         }
     }
@@ -160,7 +158,7 @@ public abstract class ModelInstanceMixinFS implements IMaterialTextureHolder
     )
     private void bbsFbx$redirectUpdateMesh(
             BOBJModelVAO vao, StencilMap stencilMap,
-            MatrixStack stack, Supplier<ShaderProgram> program, Color color,
+            MatrixStack stack, Color color,
             int light, int overlay, StencilMap stencilMap2, ShapeKeys keys,
             Function<String, Link> textureResolver)
     {

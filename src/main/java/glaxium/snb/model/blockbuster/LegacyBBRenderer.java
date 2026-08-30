@@ -1,10 +1,13 @@
 package glaxium.snb.model.blockbuster;
 
 import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.vertex.VertexFormat;
 import glaxium.snb.render.TextureBindRestore;
 import glaxium.snb.render.MaterialTextureDelegate;
 import glaxium.snb.render.CurrentModelTexture;
 import mchorse.bbs_mod.BBSModClient;
+import mchorse.bbs_mod.client.BBSShaders;
+import mchorse.bbs_mod.client.render.picker.BBSPickerRenderer;
 import mchorse.bbs_mod.cubic.data.model.ModelGroup;
 import mchorse.bbs_mod.forms.renderers.utils.MatrixCache;
 import mchorse.bbs_mod.obj.MeshOBJ;
@@ -12,14 +15,11 @@ import mchorse.bbs_mod.obj.MeshesOBJ;
 import mchorse.bbs_mod.resources.Link;
 import mchorse.bbs_mod.ui.framework.elements.utils.StencilMap;
 import mchorse.bbs_mod.utils.colors.Color;
-import net.minecraft.client.gl.ShaderProgram;
-import net.minecraft.client.gl.GlUniform;
 import net.minecraft.client.render.BufferBuilder;
-import net.minecraft.client.render.BufferRenderer;
 import net.minecraft.client.render.BuiltBuffer;
 import net.minecraft.client.render.LightmapTextureManager;
+import net.minecraft.client.render.RenderLayer;
 import net.minecraft.client.render.Tessellator;
-import net.minecraft.client.render.VertexFormat;
 import net.minecraft.client.render.VertexFormats;
 import net.minecraft.client.util.math.MatrixStack;
 import org.joml.Matrix3f;
@@ -29,7 +29,6 @@ import org.joml.Vector3f;
 import org.lwjgl.opengl.GL30;
 
 import java.util.List;
-import java.util.function.Supplier;
 
 /** Renderer which applies Blockbuster's native limb graph and coordinate math. */
 public final class LegacyBBRenderer
@@ -40,60 +39,34 @@ public final class LegacyBBRenderer
     public static void render(
             LegacyBBModel model,
             MatrixStack matrices,
-            Supplier<ShaderProgram> shader,
             Color color,
             int light,
             int overlay,
             StencilMap stencil)
     {
-        ShaderProgram activeShader = shader.get();
-
-        /* This CML build reserves picker ID 7 for Gizmo.STENCIL_FREE, but its
-         * StencilMap also starts model picking at 7. That makes the first
-         * legacy group activate the gizmo and move the previously selected
-         * group instead of selecting itself. Keep legacy groups beyond all
-         * seven reserved gizmo IDs and refresh Target because BBS configured
-         * the picker shader before this adjustment. */
         if (stencil != null)
         {
             if (stencil.objectIndex == 7)
             {
                 stencil.objectIndex = 8;
             }
-
-            GlUniform target = activeShader.getUniform("Target");
-
-            if (target != null)
-            {
-                target.set(stencil.objectIndex);
-            }
+            BBSPickerRenderer.setTarget(stencil.objectIndex);
         }
 
-        RenderSystem.setShader(() -> activeShader);
         TextureBindRestore.Snapshot texture = TextureBindRestore.capture();
 
         try
         {
-            /* The caller binds the Form's currently selected texture before
-             * entering ModelInstance.render().  Keep that texture as the
-             * model-wide skin for this draw.  Using model.defaultTexture()
-             * here made standalone legacy JSON models permanently use the
-             * `default` entry from their file (for example Teapot's promo
-             * skin), regardless of the texture selected in BBS. */
             Link selectedTexture = CurrentModelTexture.current();
-            DrawState drawState = new DrawState(stencil == null, texture.shaderTexture0(), selectedTexture);
+            DrawState drawState = new DrawState(stencil == null, selectedTexture);
             matrices.push();
             try
             {
-                /* Vanilla RenderLivingBase.prepareScale, which the standalone BB
-                 * renderer received outside ModelCustom.render. BBS has already
-                 * supplied actor yaw/model scale, but not this legacy Y flip and
-                 * 1.501-block model-space drop. */
                 applyOuterTransform(matrices);
 
                 for (String root : model.roots)
                 {
-                    renderNode(model, root, matrices, shader, color, light, overlay, stencil, true, drawState);
+                    renderNode(model, root, matrices, color, light, overlay, stencil, true, drawState);
                 }
             }
             finally
@@ -109,7 +82,7 @@ public final class LegacyBBRenderer
 
     private static void renderNode(
             LegacyBBModel model, String name, MatrixStack matrices,
-            Supplier<ShaderProgram> shader, Color color, int light, int overlay,
+            Color color, int light, int overlay,
             StencilMap stencil, boolean root, DrawState drawState)
     {
         ModelGroup group = model.group(name);
@@ -138,7 +111,7 @@ public final class LegacyBBRenderer
 
             if (meshes != null)
             {
-                renderObj(model, name, limb, meshes, matrices, shader, color.r, color.g, color.b, alpha,
+                renderObj(model, name, limb, meshes, matrices, color.r, color.g, color.b, alpha,
                         effectiveLight, overlay, stencil != null, drawState);
             }
             else
@@ -146,31 +119,31 @@ public final class LegacyBBRenderer
                 if (stencil == null && drawState.warmFirstGeometry)
                 {
                     drawState.warmFirstGeometry = false;
-                    RenderSystem.colorMask(false, false, false, false);
-                    RenderSystem.depthMask(false);
+                    GL30.glColorMask(false, false, false, false);
+                    GL30.glDepthMask(false);
 
                     try
                     {
-                        renderNonObj(model, name, limb, drawState.modelTexture, matrices, shader,
+                        renderNonObj(model, name, limb, drawState.modelTexture, matrices,
                                 color.r, color.g, color.b, alpha, effectiveLight, overlay);
                     }
                     finally
                     {
-                        RenderSystem.colorMask(true, true, true, true);
-                        RenderSystem.depthMask(true);
+                        GL30.glColorMask(true, true, true, true);
+                        GL30.glDepthMask(true);
                     }
 
                     bindModelTexture(drawState);
                 }
 
-                renderNonObj(model, name, limb, drawState.modelTexture, matrices, shader,
+                renderNonObj(model, name, limb, drawState.modelTexture, matrices,
                         color.r, color.g, color.b, alpha, effectiveLight, overlay);
             }
         }
 
         for (String child : model.children.getOrDefault(name, List.of()))
         {
-            renderNode(model, child, matrices, shader, color, light, overlay, stencil, false, drawState);
+            renderNode(model, child, matrices, color, light, overlay, stencil, false, drawState);
         }
 
         matrices.pop();
@@ -178,13 +151,13 @@ public final class LegacyBBRenderer
 
     private static void renderNonObj(
             LegacyBBModel model, String name, BlockbusterModelLoader.LegacyLimb limb, Link texture,
-            MatrixStack matrices, Supplier<ShaderProgram> shader,
+            MatrixStack matrices,
             float red, float green, float blue, float alpha, int light, int overlay)
     {
-        if (!limb.is3D || !LegacyBBExtruder.render(model, name, limb, texture, matrices, shader,
+        if (!limb.is3D || !LegacyBBExtruder.render(model, name, limb, texture, matrices,
                 red, green, blue, alpha, light, overlay))
         {
-            renderCube(model, limb, matrices, shader, red, green, blue, alpha, light, overlay);
+            renderCube(model, limb, matrices, red, green, blue, alpha, light, overlay);
         }
     }
 
@@ -203,7 +176,7 @@ public final class LegacyBBRenderer
 
     private static void renderCube(
             LegacyBBModel model, BlockbusterModelLoader.LegacyLimb limb,
-            MatrixStack matrices, Supplier<ShaderProgram> shader,
+            MatrixStack matrices,
             float red, float green, float blue, float alpha, int light, int overlay)
     {
         float w = limb.size.x;
@@ -264,12 +237,12 @@ public final class LegacyBBRenderer
             }
         }
 
-        draw(buffer, shader);
+        draw(buffer);
     }
 
     private static void renderObj(
             LegacyBBModel model, String groupName, BlockbusterModelLoader.LegacyLimb limb, MeshesOBJ meshes,
-            MatrixStack matrices, Supplier<ShaderProgram> shader,
+            MatrixStack matrices,
             float red, float green, float blue, float alpha, int light, int overlay,
             boolean picking, DrawState drawState)
     {
@@ -292,32 +265,32 @@ public final class LegacyBBRenderer
             if (!picking && drawState.warmFirstGeometry)
             {
                 drawState.warmFirstGeometry = false;
-                RenderSystem.colorMask(false, false, false, false);
-                RenderSystem.depthMask(false);
+                GL30.glColorMask(false, false, false, false);
+                GL30.glDepthMask(false);
 
                 try
                 {
-                    drawObjMesh(model, limb, mesh, matrices, shader,
+                    drawObjMesh(model, limb, mesh, matrices,
                             red, green, blue, alpha, light, overlay);
                 }
                 finally
                 {
-                    RenderSystem.colorMask(true, true, true, true);
-                    RenderSystem.depthMask(true);
+                    GL30.glColorMask(true, true, true, true);
+                    GL30.glDepthMask(true);
                 }
 
                 if (link != null) bindSampler0(link);
                 else bindModelTexture(drawState);
             }
 
-            drawObjMesh(model, limb, mesh, matrices, shader,
+            drawObjMesh(model, limb, mesh, matrices,
                     red, green, blue, alpha, light, overlay);
         }
     }
 
     private static void drawObjMesh(
             LegacyBBModel model, BlockbusterModelLoader.LegacyLimb limb, MeshOBJ mesh,
-            MatrixStack matrices, Supplier<ShaderProgram> shader,
+            MatrixStack matrices,
             float red, float green, float blue, float alpha, int light, int overlay)
     {
         BufferBuilder buffer = begin(VertexFormat.DrawMode.TRIANGLES);
@@ -347,64 +320,60 @@ public final class LegacyBBRenderer
                     nx, -ny, nz, red, green, blue, alpha, light, overlay);
         }
 
-        draw(buffer, shader);
+        draw(buffer);
     }
 
     private static final class DrawState
     {
         private boolean warmFirstGeometry;
-        private final int modelTextureId;
         private final Link modelTexture;
 
-        private DrawState(boolean warmFirstGeometry, int modelTextureId, Link modelTexture)
+        private DrawState(boolean warmFirstGeometry, Link modelTexture)
         {
             this.warmFirstGeometry = warmFirstGeometry;
-            this.modelTextureId = modelTextureId;
             this.modelTexture = modelTexture;
         }
     }
 
     static BufferBuilder begin(VertexFormat.DrawMode mode)
     {
-        BufferBuilder buffer = Tessellator.getInstance().begin(mode, VertexFormats.POSITION_COLOR_TEXTURE_OVERLAY_LIGHT_NORMAL);
-        return buffer;
+        return Tessellator.getInstance().begin(mode, VertexFormats.POSITION_COLOR_TEXTURE_OVERLAY_LIGHT_NORMAL);
     }
 
-    /**
-     * Keep both Minecraft's tracked Sampler0 and the actual OpenGL unit 0 in
-     * sync. The editor performs an off-screen picker render after its visible
-     * render; that shader can leave another texture unit active and a black
-     * picking texture bound. Updating only RenderSystem's tracked texture made
-     * the first legacy limb of the next visible pass sample that stale texture.
-     */
     private static void bindSampler0(Link texture)
     {
-        BBSModClient.getTextures().bindTexture(texture);
-        GL30.glActiveTexture(GL30.GL_TEXTURE0);
-        BBSModClient.getTextures().bind(texture);
-    }
-
-    /** Rebind the skin BBS selected for this particular Form instance. */
-    private static void bindSampler0(int textureId)
-    {
-        GL30.glActiveTexture(GL30.GL_TEXTURE0);
-        RenderSystem.setShaderTexture(0, textureId);
-        GL30.glBindTexture(GL30.GL_TEXTURE_2D, textureId);
+        if (texture != null)
+        {
+            BBSModClient.getTextures().bindTexture(texture);
+            GL30.glActiveTexture(GL30.GL_TEXTURE0);
+            BBSModClient.getTextures().bind(texture);
+        }
     }
 
     private static void bindModelTexture(DrawState state)
     {
         if (state.modelTexture != null) bindSampler0(state.modelTexture);
-        else bindSampler0(state.modelTextureId);
     }
 
-    static void draw(BufferBuilder buffer, Supplier<ShaderProgram> shader)
+    static void draw(BufferBuilder buffer)
+    {
+        draw(buffer, null);
+    }
+
+    static void draw(BufferBuilder buffer, StencilMap stencil)
     {
         BuiltBuffer built = buffer.endNullable();
         if (built == null) return;
 
-        RenderSystem.setShader(shader);
-        BufferRenderer.drawWithGlobalProgram(built);
+        if (stencil != null)
+        {
+            BBSPickerRenderer.draw(BBSShaders.getPickerModelsProgram(), built, RenderSystem.getModelViewMatrix());
+        }
+        else
+        {
+            RenderLayer layer = BBSShaders.getBoundModelLayer();
+            layer.draw(built);
+        }
     }
 
     static void vertex(

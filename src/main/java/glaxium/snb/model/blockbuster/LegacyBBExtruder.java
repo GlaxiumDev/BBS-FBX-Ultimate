@@ -3,9 +3,8 @@ package glaxium.snb.model.blockbuster;
 import mchorse.bbs_mod.BBSModClient;
 import mchorse.bbs_mod.resources.Link;
 import mchorse.bbs_mod.utils.resources.Pixels;
-import net.minecraft.client.gl.ShaderProgram;
+import com.mojang.blaze3d.vertex.VertexFormat;
 import net.minecraft.client.render.BufferBuilder;
-import net.minecraft.client.render.VertexFormat;
 import net.minecraft.client.util.math.MatrixStack;
 
 import java.util.ArrayList;
@@ -13,7 +12,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.WeakHashMap;
-import java.util.function.Supplier;
 
 /** Builds Blockbuster's texture-alpha voxel shell for limbs marked is3D. */
 final class LegacyBBExtruder
@@ -93,7 +91,7 @@ final class LegacyBBExtruder
 
     static boolean render(
             LegacyBBModel model, String name, BlockbusterModelLoader.LegacyLimb limb, Link selectedTexture,
-            MatrixStack matrices, Supplier<ShaderProgram> shader,
+            MatrixStack matrices,
             float red, float green, float blue, float alpha, int light, int overlay)
     {
         Link texture = selectedTexture != null ? selectedTexture : model.defaultTexture();
@@ -111,7 +109,7 @@ final class LegacyBBExtruder
                     vertex.nx, vertex.ny, vertex.nz,
                     red, green, blue, alpha, light, overlay);
         }
-        LegacyBBRenderer.draw(buffer, shader);
+        LegacyBBRenderer.draw(buffer);
         return true;
     }
 

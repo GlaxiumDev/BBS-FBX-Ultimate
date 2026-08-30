@@ -9,10 +9,11 @@ import mchorse.bbs_mod.resources.Link;
 
 import net.minecraft.component.DataComponentTypes;
 import net.minecraft.component.type.DyedColorComponent;
+import net.minecraft.component.type.EquippableComponent;
 import net.minecraft.entity.EquipmentSlot;
-import net.minecraft.item.ArmorItem;
 import net.minecraft.item.ItemStack;
-import net.minecraft.registry.entry.RegistryEntry;
+import net.minecraft.registry.RegistryKey;
+import net.minecraft.item.equipment.EquipmentAsset;
 import net.minecraft.util.Identifier;
 
 import java.util.ArrayDeque;
@@ -107,22 +108,19 @@ public final class CurrentEmoticonArmor
 
     private static Part createPart(ItemStack stack, EquipmentSlot slot)
     {
-        if (stack == null || stack.isEmpty() || !(stack.getItem() instanceof ArmorItem armor)
-                || armor.getSlotType() != slot)
+        if (stack == null || stack.isEmpty())
         {
             return null;
         }
 
-        RegistryEntry<?> materialEntry = armor.getMaterial();
-        String material = materialEntry.getKey().map(key -> key.getValue().toString()).orElse("unknown");
-        String namespace = Identifier.DEFAULT_NAMESPACE;
-        int colon = material.indexOf(':');
-
-        if (colon >= 0)
+        EquippableComponent equippable = stack.get(DataComponentTypes.EQUIPPABLE);
+        if (equippable == null || equippable.slot() != slot)
         {
-            namespace = material.substring(0, colon);
-            material = material.substring(colon + 1);
+            return null;
         }
+
+        String material = equippable.assetId().map(k -> k.getValue().getPath()).orElse("unknown");
+        String namespace = equippable.assetId().map(k -> k.getValue().getNamespace()).orElse(Identifier.DEFAULT_NAMESPACE);
 
         int layer = slot == EquipmentSlot.LEGS ? 2 : 1;
         Identifier textureId;
