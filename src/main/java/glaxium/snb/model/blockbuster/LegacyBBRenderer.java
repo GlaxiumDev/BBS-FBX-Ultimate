@@ -390,7 +390,7 @@ public final class LegacyBBRenderer
         Vector4f v4 = new Vector4f(x, y, z, 1.0F);
         position.transform(v4);
 
-        Vector3f v3 = new Vector3f(-nx, -ny, nz);
+        Vector3f v3 = new Vector3f(nx, ny, nz);
         normal.transform(v3);
 
         buffer.vertex(v4.x, v4.y, v4.z)
