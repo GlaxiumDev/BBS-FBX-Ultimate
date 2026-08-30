@@ -375,15 +375,12 @@ public final class LegacyBBRenderer
             float red, float green, float blue, float alpha, int light, int overlay)
     {
         Matrix4f position = matrices.peek().getPositionMatrix();
-        Matrix3f normal = matrices.peek().getNormalMatrix();
-        Vector3f transformed = normal.transform(nx, ny, nz, new Vector3f());
-
         buffer.vertex(position, x, y, z)
                 .color(red, green, blue, alpha)
                 .texture(u, v)
                 .overlay(overlay)
                 .light(light)
-                .normal(transformed.x, transformed.y, transformed.z);
+                .normal(matrices.peek(), nx, ny, nz);
     }
 
     private static float[] normal(float[] a, float[] b, float[] c)
@@ -403,7 +400,7 @@ public final class LegacyBBRenderer
 
     private static void applyOuterTransform(MatrixStack matrices)
     {
-        matrices.multiply(new Quaternionf().rotationZ((float) Math.PI));
+        matrices.scale(-1F, -1F, 1F);
         matrices.translate(0F, -1.501F, 0F);
     }
 
