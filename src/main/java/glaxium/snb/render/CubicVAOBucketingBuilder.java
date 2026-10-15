@@ -122,8 +122,9 @@ public class CubicVAOBucketingBuilder implements ICubicRenderer
             float[] v = CollectionUtils.toArray(bucket.vertices);
             float[] n = CollectionUtils.toArray(bucket.normals);
             float[] u = CollectionUtils.toArray(bucket.uvs);
+            float[] t = BBSRendering.calculateTangents(v, n, u);
 
-            groupVaos.put(entry.getKey(), new ModelVAO(new ModelVAOData(v, n, u)));
+            groupVaos.put(entry.getKey(), new ModelVAO(new ModelVAOData(v, n, t, u)));
         }
 
         if (!groupVaos.isEmpty())

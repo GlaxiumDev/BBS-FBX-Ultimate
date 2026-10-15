@@ -23,7 +23,18 @@ public abstract class BOBJModelVAOMixinFS
 {
     @Shadow public BOBJLoader.CompiledData data;
 
-    @Inject(method = "render", at = @At("HEAD"), cancellable = true, remap = false)
+    @Inject(
+            method = {
+                "render(Lnet/minecraft/class_4587;FFFFLmchorse/bbs_mod/ui/framework/elements/utils/StencilMap;IIZ)V",
+                "render(Lnet/minecraft/client/util/math/MatrixStack;FFFFLmchorse/bbs_mod/ui/framework/elements/utils/StencilMap;IIZ)V",
+                "render(Lnet/minecraft/class_4587;FFFFLmchorse/bbs_mod/ui/framework/elements/utils/StencilMap;IIZLmchorse/bbs_mod/utils/colors/Color;)V",
+                "render(Lnet/minecraft/client/util/math/MatrixStack;FFFFLmchorse/bbs_mod/ui/framework/elements/utils/StencilMap;IIZLmchorse/bbs_mod/utils/colors/Color;)V"
+            },
+            at = @At("HEAD"),
+            cancellable = true,
+            remap = false,
+            require = 0
+    )
     private void bbsFbx$hideEmptyArmorSlot(
             MatrixStack stack, float r, float g, float b, float a,
             StencilMap stencilMap, int light, int overlay, boolean isCulling, CallbackInfo info)
@@ -46,37 +57,58 @@ public abstract class BOBJModelVAOMixinFS
         }
     }
 
-    @ModifyVariable(method = "render", at = @At("HEAD"), ordinal = 0, argsOnly = true, remap = false)
+    @ModifyVariable(
+            method = {
+                "render(Lnet/minecraft/class_4587;FFFFLmchorse/bbs_mod/ui/framework/elements/utils/StencilMap;IIZ)V",
+                "render(Lnet/minecraft/client/util/math/MatrixStack;FFFFLmchorse/bbs_mod/ui/framework/elements/utils/StencilMap;IIZ)V",
+                "render(Lnet/minecraft/class_4587;FFFFLmchorse/bbs_mod/ui/framework/elements/utils/StencilMap;IIZLmchorse/bbs_mod/utils/colors/Color;)V",
+                "render(Lnet/minecraft/client/util/math/MatrixStack;FFFFLmchorse/bbs_mod/ui/framework/elements/utils/StencilMap;IIZLmchorse/bbs_mod/utils/colors/Color;)V"
+            },
+            at = @At("HEAD"),
+            ordinal = 0,
+            argsOnly = true,
+            remap = false,
+            require = 0
+    )
     private float bbsFbx$tintArmorRed(float value)
     {
         return CurrentEmoticonArmor.tint(bbsFbx$meshName(), 0, value);
     }
 
-    @ModifyVariable(method = "render", at = @At("HEAD"), ordinal = 1, argsOnly = true, remap = false)
+    @ModifyVariable(
+            method = {
+                "render(Lnet/minecraft/class_4587;FFFFLmchorse/bbs_mod/ui/framework/elements/utils/StencilMap;IIZ)V",
+                "render(Lnet/minecraft/client/util/math/MatrixStack;FFFFLmchorse/bbs_mod/ui/framework/elements/utils/StencilMap;IIZ)V",
+                "render(Lnet/minecraft/class_4587;FFFFLmchorse/bbs_mod/ui/framework/elements/utils/StencilMap;IIZLmchorse/bbs_mod/utils/colors/Color;)V",
+                "render(Lnet/minecraft/client/util/math/MatrixStack;FFFFLmchorse/bbs_mod/ui/framework/elements/utils/StencilMap;IIZLmchorse/bbs_mod/utils/colors/Color;)V"
+            },
+            at = @At("HEAD"),
+            ordinal = 1,
+            argsOnly = true,
+            remap = false,
+            require = 0
+    )
     private float bbsFbx$tintArmorGreen(float value)
     {
         return CurrentEmoticonArmor.tint(bbsFbx$meshName(), 1, value);
     }
 
-    @ModifyVariable(method = "render", at = @At("HEAD"), ordinal = 2, argsOnly = true, remap = false)
+    @ModifyVariable(
+            method = {
+                "render(Lnet/minecraft/class_4587;FFFFLmchorse/bbs_mod/ui/framework/elements/utils/StencilMap;IIZ)V",
+                "render(Lnet/minecraft/client/util/math/MatrixStack;FFFFLmchorse/bbs_mod/ui/framework/elements/utils/StencilMap;IIZ)V",
+                "render(Lnet/minecraft/class_4587;FFFFLmchorse/bbs_mod/ui/framework/elements/utils/StencilMap;IIZLmchorse/bbs_mod/utils/colors/Color;)V",
+                "render(Lnet/minecraft/client/util/math/MatrixStack;FFFFLmchorse/bbs_mod/ui/framework/elements/utils/StencilMap;IIZLmchorse/bbs_mod/utils/colors/Color;)V"
+            },
+            at = @At("HEAD"),
+            ordinal = 2,
+            argsOnly = true,
+            remap = false,
+            require = 0
+    )
     private float bbsFbx$tintArmorBlue(float value)
     {
         return CurrentEmoticonArmor.tint(bbsFbx$meshName(), 2, value);
-    }
-
-    @org.spongepowered.asm.mixin.injection.Redirect(
-            method = "render",
-            at = @At(
-                    value = "INVOKE",
-                    target = "Lmchorse/bbs_mod/client/BBSShaders;getModelLayer(Lmchorse/bbs_mod/client/BBSShaders$ModelVariant;Lnet/minecraft/util/Identifier;)Lnet/minecraft/client/render/RenderLayer;"
-            ),
-            remap = false
-    )
-    private net.minecraft.client.render.RenderLayer bbsFbx$redirectPreviewLayer(
-            mchorse.bbs_mod.client.BBSShaders.ModelVariant variant,
-            net.minecraft.util.Identifier defaultTexture)
-    {
-        return mchorse.bbs_mod.client.BBSShaders.getBoundModelLayer(variant);
     }
 
     private String bbsFbx$meshName()
