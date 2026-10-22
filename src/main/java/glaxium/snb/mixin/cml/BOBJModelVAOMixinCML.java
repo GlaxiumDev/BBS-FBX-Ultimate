@@ -25,8 +25,11 @@ import com.mojang.blaze3d.systems.RenderSystem;
 
 import org.lwjgl.opengl.GL30;
 
+import mchorse.bbs_mod.utils.colors.Color;
+
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.gen.Invoker;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -342,6 +345,240 @@ public abstract class BOBJModelVAOMixinCML
             GL30.glBindVertexArray(currentVAO);
             GL30.glBindBuffer(GL30.GL_ELEMENT_ARRAY_BUFFER, currentElementArrayBuffer);
             TextureBindRestore.restore(textureSnapshot);
+        }
+    }
+
+    @Unique private static java.lang.reflect.Method bbsFbx$renderMethod;
+    @Unique private static java.lang.reflect.Method bbsFbx$drawLayerRangeMethod;
+    @Unique private static java.lang.reflect.Method bbsFbx$updateCpuMeshMethod;
+    @Unique private static boolean bbsFbx$cmlMethodsInitialized;
+
+    @Unique
+    private static void bbsFbx$initCmlMethods()
+    {
+        if (bbsFbx$cmlMethodsInitialized) return;
+        bbsFbx$cmlMethodsInitialized = true;
+        for (java.lang.reflect.Method m : BOBJModelVAO.class.getDeclaredMethods())
+        {
+            if (m.getName().equals("render") && m.getParameterCount() == 10)
+            {
+                m.setAccessible(true);
+                bbsFbx$renderMethod = m;
+            }
+            else if (m.getName().equals("drawLayerRange"))
+            {
+                m.setAccessible(true);
+                bbsFbx$drawLayerRangeMethod = m;
+            }
+            else if (m.getName().equals("updateCpuMesh"))
+            {
+                m.setAccessible(true);
+                bbsFbx$updateCpuMeshMethod = m;
+            }
+        }
+    }
+
+    @Inject(
+            method = {
+                "renderLayer(Lnet/minecraft/class_4587;Lmchorse/bbs_mod/utils/colors/Color;IILmchorse/bbs_mod/resources/Link;ZLnet/minecraft/class_5944;Lmchorse/bbs_mod/ui/framework/elements/utils/StencilMap;)V",
+                "renderLayer(Lnet/minecraft/client/util/math/MatrixStack;Lmchorse/bbs_mod/utils/colors/Color;IILmchorse/bbs_mod/resources/Link;ZLnet/minecraft/client/gl/ShaderProgram;Lmchorse/bbs_mod/ui/framework/elements/utils/StencilMap;)V"
+            },
+            at = @At("HEAD"),
+            cancellable = true,
+            remap = false,
+            require = 0
+    )
+    private void bbsFbx$renderLayerMultiMaterial(
+            MatrixStack stack, Color color, int light, int overlay, Link defaultTexture,
+            boolean ui, ShaderProgram shader, StencilMap stencilMap, CallbackInfo info)
+    {
+        if (CurrentEmoticonArmor.shouldHide(bbsFbx$meshName()))
+        {
+            info.cancel();
+            return;
+        }
+
+        if (!ui && (stencilMap != null || this.data instanceof FBXCompiledData))
+        {
+            bbsFbx$initCmlMethods();
+            if (bbsFbx$renderMethod != null)
+            {
+                info.cancel();
+
+                ShaderProgram shaderToUse = shader;
+                if (shaderToUse == null)
+                {
+                    shaderToUse = stencilMap != null
+                            ? mchorse.bbs_mod.client.BBSShaders.getPickerModelsProgram()
+                            : mchorse.bbs_mod.client.BBSShaders.getModel();
+                }
+
+                float r = color == null ? 1.0F : color.r;
+                float g = color == null ? 1.0F : color.g;
+                float b = color == null ? 1.0F : color.b;
+                float a = color == null ? 1.0F : color.a;
+
+                Link textureToUse = defaultTexture;
+                if (textureToUse == null)
+                {
+                    Link armorTex = CurrentEmoticonArmor.texture(bbsFbx$meshName());
+                    if (armorTex != null)
+                    {
+                        textureToUse = armorTex;
+                    }
+                }
+
+                try
+                {
+                    bbsFbx$renderMethod.invoke(this, shaderToUse, stack, r, g, b, a, stencilMap, light, overlay, textureToUse);
+                }
+                catch (Throwable ignored) {}
+                return;
+            }
+        }
+
+        if (!(this.data instanceof FBXCompiledData fbxData) || !fbxData.hasMultipleMaterials() || stencilMap != null)
+        {
+            return;
+        }
+
+        info.cancel();
+
+        bbsFbx$initCmlMethods();
+        if (bbsFbx$updateCpuMeshMethod != null)
+        {
+            try
+            {
+                bbsFbx$updateCpuMeshMethod.invoke(this, stencilMap, false);
+            }
+            catch (Throwable ignored) {}
+        }
+
+        if (shader != null)
+        {
+            ModelVAORenderer.beginCpuGeometry(shader);
+            try
+            {
+                Class<?> effects = Class.forName("mchorse.bbs_mod.cubic.render.vao.BobjBoneDrawEffects");
+                effects.getMethod("restoreGroupUniforms").invoke(null);
+            }
+            catch (Throwable ignored) {}
+        }
+
+        if (bbsFbx$drawLayerRangeMethod == null)
+        {
+            return;
+        }
+
+        String[] materialNames = fbxData.materialNames;
+        Link[] materialTextures = fbxData.materialTextures;
+        java.util.Map<String, Link> overrides = glaxium.snb.render.CurrentMaterialTextureOverrides.current();
+        int[][] materialRuns = fbxData.getMaterialDrawRuns();
+
+        for (int m = 0; m < materialNames.length; m++)
+        {
+            String materialName = materialNames[m];
+            if (CurrentEmoticonArmor.shouldHide(materialName))
+            {
+                continue;
+            }
+
+            Link override = overrides.get(materialName);
+            Link armorTexture = CurrentEmoticonArmor.texture(materialName);
+            Link sharedDefault = materialTextures != null && m < materialTextures.length ? materialTextures[m] : null;
+            Link toUse = override != null ? override : (armorTexture != null ? armorTexture
+                    : (sharedDefault != null && !bbsFbx$singleUiMaterial(fbxData) ? sharedDefault : defaultTexture));
+
+            int[] runs = materialRuns[m];
+            if (runs == null || runs.length == 0) continue;
+
+            for (int r = 0; r < runs.length; r += 2)
+            {
+                int startVertex = runs[r] * 3;
+                int endVertex = (runs[r] + runs[r + 1]) * 3;
+                try
+                {
+                    bbsFbx$drawLayerRangeMethod.invoke(this, stack, color, light, overlay, toUse, ui, startVertex, endVertex, 1.0f, shader, null);
+                }
+                catch (Throwable ignored) {}
+            }
+        }
+    }
+
+    @Inject(
+            method = {
+                "drawLayerRange(Lnet/minecraft/class_4587;Lmchorse/bbs_mod/utils/colors/Color;IILmchorse/bbs_mod/resources/Link;ZIIFLnet/minecraft/class_5944;Lmchorse/bbs_mod/ui/framework/elements/utils/StencilMap;)V",
+                "drawLayerRange(Lnet/minecraft/client/util/math/MatrixStack;Lmchorse/bbs_mod/utils/colors/Color;IILmchorse/bbs_mod/resources/Link;ZIIFLnet/minecraft/client/gl/ShaderProgram;Lmchorse/bbs_mod/ui/framework/elements/utils/StencilMap;)V"
+            },
+            at = @At("HEAD"),
+            cancellable = true,
+            remap = false,
+            require = 0
+    )
+    private void bbsFbx$filterHiddenArmorInDrawLayerRange(
+            MatrixStack stack, Color color, int light, int overlay, Link texture,
+            boolean ui, int start, int end, float alphaFactor, ShaderProgram shader,
+            StencilMap stencilMap, CallbackInfo info)
+    {
+        if (this.data instanceof FBXCompiledData fbxData && fbxData.materialIndexData != null && fbxData.materialNames != null)
+        {
+            int[] mats = fbxData.materialIndexData;
+            String[] names = fbxData.materialNames;
+
+            boolean hasHiddenArmor = false;
+            for (int i = start; i < end; i += 3)
+            {
+                if (i >= 0 && i < mats.length)
+                {
+                    int m = mats[i];
+                    if (m >= 0 && m < names.length && CurrentEmoticonArmor.shouldHide(names[m]))
+                    {
+                        hasHiddenArmor = true;
+                        break;
+                    }
+                }
+            }
+
+            if (!hasHiddenArmor)
+            {
+                return;
+            }
+
+            info.cancel();
+
+            bbsFbx$initCmlMethods();
+            if (bbsFbx$drawLayerRangeMethod == null) return;
+
+            int subStart = -1;
+            for (int i = start; i < end; i += 3)
+            {
+                int m = i < mats.length ? mats[i] : -1;
+                boolean hide = m >= 0 && m < names.length && CurrentEmoticonArmor.shouldHide(names[m]);
+                if (!hide)
+                {
+                    if (subStart < 0) subStart = i;
+                }
+                else
+                {
+                    if (subStart >= 0)
+                    {
+                        try
+                        {
+                            bbsFbx$drawLayerRangeMethod.invoke(this, stack, color, light, overlay, texture, ui, subStart, i, alphaFactor, shader, stencilMap);
+                        }
+                        catch (Throwable ignored) {}
+                        subStart = -1;
+                    }
+                }
+            }
+            if (subStart >= 0)
+            {
+                try
+                {
+                    bbsFbx$drawLayerRangeMethod.invoke(this, stack, color, light, overlay, texture, ui, subStart, end, alphaFactor, shader, stencilMap);
+                }
+                catch (Throwable ignored) {}
+            }
         }
     }
 

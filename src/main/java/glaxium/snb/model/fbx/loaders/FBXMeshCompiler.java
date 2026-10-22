@@ -286,6 +286,11 @@ public final class FBXMeshCompiler
      */
     public static FBXCompiledData compileMergedWithMaterials(BOBJData data, boolean flipV)
     {
+        if (data.meshes != null && data.meshes.size() > 1)
+        {
+            data.meshes.sort(java.util.Comparator.comparing(m -> m.name == null ? "" : m.name));
+        }
+
         int totalVertices = 0;
         for (BOBJMesh mesh : data.meshes)
         {

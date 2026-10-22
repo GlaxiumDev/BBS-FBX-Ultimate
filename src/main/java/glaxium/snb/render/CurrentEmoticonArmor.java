@@ -7,6 +7,7 @@ import mchorse.bbs_mod.cubic.ModelInstance;
 import mchorse.bbs_mod.forms.entities.IEntity;
 import mchorse.bbs_mod.resources.Link;
 
+import net.minecraft.client.MinecraftClient;
 import net.minecraft.component.DataComponentTypes;
 import net.minecraft.component.type.DyedColorComponent;
 import net.minecraft.component.type.EquippableComponent;
@@ -122,17 +123,33 @@ public final class CurrentEmoticonArmor
         String material = equippable.assetId().map(k -> k.getValue().getPath()).orElse("unknown");
         String namespace = equippable.assetId().map(k -> k.getValue().getNamespace()).orElse(Identifier.DEFAULT_NAMESPACE);
 
-        int layer = slot == EquipmentSlot.LEGS ? 2 : 1;
-        Identifier textureId;
+        if ("unknown".equals(material) || material.isEmpty())
+        {
+            String itemName = net.minecraft.registry.Registries.ITEM.getId(stack.getItem()).getPath();
+            for (String suffix : new String[]{"_helmet", "_chestplate", "_leggings", "_boots"})
+            {
+                if (itemName.endsWith(suffix))
+                {
+                    material = itemName.substring(0, itemName.length() - suffix.length());
+                    break;
+                }
+            }
+        }
 
+        Identifier modernId = Identifier.of(namespace, slot == EquipmentSlot.LEGS
+                ? "textures/entity/equipment/humanoid_leggings/" + material + ".png"
+                : "textures/entity/equipment/humanoid/" + material + ".png");
+        Identifier legacyId = Identifier.of(namespace, "textures/models/armor/" + material + "_layer_" + (slot == EquipmentSlot.LEGS ? 2 : 1) + ".png");
+
+        Identifier textureId = legacyId;
         try
         {
-            textureId = Identifier.of(namespace, "textures/models/armor/" + material + "_layer_" + layer + ".png");
+            if (MinecraftClient.getInstance().getResourceManager().getResource(modernId).isPresent())
+            {
+                textureId = modernId;
+            }
         }
-        catch (RuntimeException error)
-        {
-            return null;
-        }
+        catch (Throwable ignored) {}
 
         float red = 1F;
         float green = 1F;

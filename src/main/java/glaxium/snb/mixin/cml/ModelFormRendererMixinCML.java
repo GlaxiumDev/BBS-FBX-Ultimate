@@ -59,7 +59,7 @@ public abstract class ModelFormRendererMixinCML
             @Local(argsOnly = true, ordinal = 0) boolean ui,
             @Local(argsOnly = true, ordinal = 1) boolean renderEquipment)
     {
-        CurrentEmoticonArmor.push(target, model, renderEquipment && !ui);
+        CurrentEmoticonArmor.push(target, model, renderEquipment);
         Form form = ((FormRendererAccessor) (Object) this).bbsFbx$getForm();
 
         if (form instanceof ModelForm modelForm)

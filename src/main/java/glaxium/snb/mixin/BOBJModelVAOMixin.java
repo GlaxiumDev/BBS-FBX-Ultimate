@@ -287,7 +287,7 @@ public abstract class BOBJModelVAOMixin implements IShapeKeyHolder
 
         Matrix4f[] matrices = this.armature.matrices;
         int matrixCount = matrices == null ? 0 : matrices.length;
-        int sigSize = matrixCount * 16 + 3;
+        int sigSize = matrixCount * 16 + 2;
 
         if (this.bbsFbx$poseCache == null || this.bbsFbx$poseScratch == null
                 || this.bbsFbx$poseCache.length != sigSize)
@@ -311,8 +311,6 @@ public abstract class BOBJModelVAOMixin implements IShapeKeyHolder
             p += 16;
         }
 
-        sig[p] = stencilMap != null && stencilMap.increment ? 1.0f : 0.0f;
-        p++;
         sig[p] = this.count;
         p++;
         sig[p] = mchorse.bbs_mod.client.BBSRendering.isIrisShadersEnabled() ? 1.0f : 0.0f;
@@ -637,11 +635,23 @@ public abstract class BOBJModelVAOMixin implements IShapeKeyHolder
     )
     private void bbsFbx$updateMeshOptimized(StencilMap stencilMap, CallbackInfo info)
     {
-        this.bbsFbx$doUpdateMeshOptimized(stencilMap, info);
+        this.bbsFbx$doUpdateMeshOptimized(stencilMap, true, info);
+    }
+
+    @Inject(
+            method = "updateCpuMesh(Lmchorse/bbs_mod/ui/framework/elements/utils/StencilMap;Z)V",
+            at = @At("HEAD"),
+            cancellable = true,
+            remap = false,
+            require = 0
+    )
+    private void bbsFbx$updateCpuMeshOptimized(StencilMap stencilMap, boolean upload, CallbackInfo info)
+    {
+        this.bbsFbx$doUpdateMeshOptimized(stencilMap, upload, info);
     }
 
     @Unique
-    private void bbsFbx$doUpdateMeshOptimized(StencilMap stencilMap, CallbackInfo info)
+    private void bbsFbx$doUpdateMeshOptimized(StencilMap stencilMap, boolean upload, CallbackInfo info)
     {
         /* Pose cache: skip skinning + upload entirely when the pose hasn't
          * changed since the last call (static props pay O(bones) instead of
@@ -686,7 +696,7 @@ public abstract class BOBJModelVAOMixin implements IShapeKeyHolder
         if (matrices == null || matrices.length == 0)
         {
             info.cancel();
-            this.bbsFbx$uploadUnskinned(stencilMap, shapeKeysActive);
+            this.bbsFbx$uploadUnskinned(stencilMap, shapeKeysActive, upload);
 
             return;
         }
@@ -735,47 +745,50 @@ public abstract class BOBJModelVAOMixin implements IShapeKeyHolder
 
         this.bbsFbx$processData(newVertices, newNormals, matrices);
 
-        int vbo = this.bbsFbx$getBufferId(bbsFbx$vboField);
-        int normVbo = this.bbsFbx$getBufferId(bbsFbx$normField);
-        int tangentVbo = this.bbsFbx$getBufferId(bbsFbx$tangentField);
-        int lightVbo = this.bbsFbx$getBufferId(bbsFbx$lightField);
-
-        if (vbo != 0)
+        if (upload)
         {
-            GL15.glBindBuffer(GL15.GL_ARRAY_BUFFER, vbo);
-            GL15.glBufferData(GL15.GL_ARRAY_BUFFER, newVertices, GL15.GL_DYNAMIC_DRAW);
-        }
+            int vbo = this.bbsFbx$getBufferId(bbsFbx$vboField);
+            int normVbo = this.bbsFbx$getBufferId(bbsFbx$normField);
+            int tangentVbo = this.bbsFbx$getBufferId(bbsFbx$tangentField);
+            int lightVbo = this.bbsFbx$getBufferId(bbsFbx$lightField);
 
-        if (normVbo != 0)
-        {
-            GL15.glBindBuffer(GL15.GL_ARRAY_BUFFER, normVbo);
-            GL15.glBufferData(GL15.GL_ARRAY_BUFFER, newNormals, GL15.GL_DYNAMIC_DRAW);
-        }
-
-        if (tangentVbo != 0 && mchorse.bbs_mod.client.BBSRendering.isIrisShadersEnabled() && this.data != null && this.data.texData != null)
-        {
-            float[] tmpTangents = this.bbsFbx$getTmpTangents();
-            if (tmpTangents == null || tmpTangents.length < vertexCount * 4)
+            if (vbo != 0)
             {
-                tmpTangents = new float[vertexCount * 4];
-                this.bbsFbx$setTmpTangents(tmpTangents);
+                GL15.glBindBuffer(GL15.GL_ARRAY_BUFFER, vbo);
+                GL15.glBufferData(GL15.GL_ARRAY_BUFFER, newVertices, GL15.GL_DYNAMIC_DRAW);
             }
 
-            mchorse.bbs_mod.client.BBSRendering.calculateTangents(tmpTangents, newVertices, newNormals, this.data.texData);
+            if (normVbo != 0)
+            {
+                GL15.glBindBuffer(GL15.GL_ARRAY_BUFFER, normVbo);
+                GL15.glBufferData(GL15.GL_ARRAY_BUFFER, newNormals, GL15.GL_DYNAMIC_DRAW);
+            }
 
-            GL15.glBindBuffer(GL15.GL_ARRAY_BUFFER, tangentVbo);
-            GL15.glBufferData(GL15.GL_ARRAY_BUFFER, tmpTangents, GL15.GL_DYNAMIC_DRAW);
-        }
+            if (tangentVbo != 0 && mchorse.bbs_mod.client.BBSRendering.isIrisShadersEnabled() && this.data != null && this.data.texData != null)
+            {
+                float[] tmpTangents = this.bbsFbx$getTmpTangents();
+                if (tmpTangents == null || tmpTangents.length < vertexCount * 4)
+                {
+                    tmpTangents = new float[vertexCount * 4];
+                    this.bbsFbx$setTmpTangents(tmpTangents);
+                }
 
-        if (lightChanged && lightVbo != 0)
-        {
-            GL15.glBindBuffer(GL15.GL_ARRAY_BUFFER, lightVbo);
-            GL15.glBufferData(GL15.GL_ARRAY_BUFFER, this.tmpLight, GL15.GL_DYNAMIC_DRAW);
-        }
+                mchorse.bbs_mod.client.BBSRendering.calculateTangents(tmpTangents, newVertices, newNormals, this.data.texData);
 
-        if (vbo != 0 || normVbo != 0 || tangentVbo != 0 || (lightChanged && lightVbo != 0))
-        {
-            GL15.glBindBuffer(GL15.GL_ARRAY_BUFFER, 0);
+                GL15.glBindBuffer(GL15.GL_ARRAY_BUFFER, tangentVbo);
+                GL15.glBufferData(GL15.GL_ARRAY_BUFFER, tmpTangents, GL15.GL_DYNAMIC_DRAW);
+            }
+
+            if (lightChanged && lightVbo != 0)
+            {
+                GL15.glBindBuffer(GL15.GL_ARRAY_BUFFER, lightVbo);
+                GL15.glBufferData(GL15.GL_ARRAY_BUFFER, this.tmpLight, GL15.GL_DYNAMIC_DRAW);
+            }
+
+            if (vbo != 0 || normVbo != 0 || tangentVbo != 0 || (lightChanged && lightVbo != 0))
+            {
+                GL15.glBindBuffer(GL15.GL_ARRAY_BUFFER, 0);
+            }
         }
     }
 
@@ -1155,7 +1168,7 @@ public abstract class BOBJModelVAOMixin implements IShapeKeyHolder
      * {@code tmpLight} write collapses to 0 either way).
      */
     @Unique
-    private void bbsFbx$uploadUnskinned(StencilMap stencilMap, boolean shapeKeysActive)
+    private void bbsFbx$uploadUnskinned(StencilMap stencilMap, boolean shapeKeysActive, boolean upload)
     {
         float[] restVertices = this.data.posData;
         float[] restNormals = this.data.normData;
@@ -1189,47 +1202,50 @@ public abstract class BOBJModelVAOMixin implements IShapeKeyHolder
 
         this.bbsFbx$processData(newVertices, newNormals, matrices);
 
-        int vbo = this.bbsFbx$getBufferId(bbsFbx$vboField);
-        int normVbo = this.bbsFbx$getBufferId(bbsFbx$normField);
-        int tangentVbo = this.bbsFbx$getBufferId(bbsFbx$tangentField);
-        int lightVbo = this.bbsFbx$getBufferId(bbsFbx$lightField);
-
-        if (vbo != 0)
+        if (upload)
         {
-            GL15.glBindBuffer(GL15.GL_ARRAY_BUFFER, vbo);
-            GL15.glBufferData(GL15.GL_ARRAY_BUFFER, newVertices, GL15.GL_DYNAMIC_DRAW);
-        }
+            int vbo = this.bbsFbx$getBufferId(bbsFbx$vboField);
+            int normVbo = this.bbsFbx$getBufferId(bbsFbx$normField);
+            int tangentVbo = this.bbsFbx$getBufferId(bbsFbx$tangentField);
+            int lightVbo = this.bbsFbx$getBufferId(bbsFbx$lightField);
 
-        if (normVbo != 0)
-        {
-            GL15.glBindBuffer(GL15.GL_ARRAY_BUFFER, normVbo);
-            GL15.glBufferData(GL15.GL_ARRAY_BUFFER, newNormals, GL15.GL_DYNAMIC_DRAW);
-        }
-
-        if (tangentVbo != 0 && mchorse.bbs_mod.client.BBSRendering.isIrisShadersEnabled() && this.data != null && this.data.texData != null)
-        {
-            float[] tmpTangents = this.bbsFbx$getTmpTangents();
-            if (tmpTangents == null || tmpTangents.length < this.count * 4)
+            if (vbo != 0)
             {
-                tmpTangents = new float[this.count * 4];
-                this.bbsFbx$setTmpTangents(tmpTangents);
+                GL15.glBindBuffer(GL15.GL_ARRAY_BUFFER, vbo);
+                GL15.glBufferData(GL15.GL_ARRAY_BUFFER, newVertices, GL15.GL_DYNAMIC_DRAW);
             }
 
-            mchorse.bbs_mod.client.BBSRendering.calculateTangents(tmpTangents, newVertices, newNormals, this.data.texData);
+            if (normVbo != 0)
+            {
+                GL15.glBindBuffer(GL15.GL_ARRAY_BUFFER, normVbo);
+                GL15.glBufferData(GL15.GL_ARRAY_BUFFER, newNormals, GL15.GL_DYNAMIC_DRAW);
+            }
 
-            GL15.glBindBuffer(GL15.GL_ARRAY_BUFFER, tangentVbo);
-            GL15.glBufferData(GL15.GL_ARRAY_BUFFER, tmpTangents, GL15.GL_DYNAMIC_DRAW);
-        }
+            if (tangentVbo != 0 && mchorse.bbs_mod.client.BBSRendering.isIrisShadersEnabled() && this.data != null && this.data.texData != null)
+            {
+                float[] tmpTangents = this.bbsFbx$getTmpTangents();
+                if (tmpTangents == null || tmpTangents.length < this.count * 4)
+                {
+                    tmpTangents = new float[this.count * 4];
+                    this.bbsFbx$setTmpTangents(tmpTangents);
+                }
 
-        if (stencilMap != null && lightVbo != 0)
-        {
-            GL15.glBindBuffer(GL15.GL_ARRAY_BUFFER, lightVbo);
-            GL15.glBufferData(GL15.GL_ARRAY_BUFFER, this.tmpLight, GL15.GL_DYNAMIC_DRAW);
-        }
+                mchorse.bbs_mod.client.BBSRendering.calculateTangents(tmpTangents, newVertices, newNormals, this.data.texData);
 
-        if (vbo != 0 || normVbo != 0 || tangentVbo != 0 || (stencilMap != null && lightVbo != 0))
-        {
-            GL15.glBindBuffer(GL15.GL_ARRAY_BUFFER, 0);
+                GL15.glBindBuffer(GL15.GL_ARRAY_BUFFER, tangentVbo);
+                GL15.glBufferData(GL15.GL_ARRAY_BUFFER, tmpTangents, GL15.GL_DYNAMIC_DRAW);
+            }
+
+            if (stencilMap != null && lightVbo != 0)
+            {
+                GL15.glBindBuffer(GL15.GL_ARRAY_BUFFER, lightVbo);
+                GL15.glBufferData(GL15.GL_ARRAY_BUFFER, this.tmpLight, GL15.GL_DYNAMIC_DRAW);
+            }
+
+            if (vbo != 0 || normVbo != 0 || tangentVbo != 0 || (stencilMap != null && lightVbo != 0))
+            {
+                GL15.glBindBuffer(GL15.GL_ARRAY_BUFFER, 0);
+            }
         }
     }
 

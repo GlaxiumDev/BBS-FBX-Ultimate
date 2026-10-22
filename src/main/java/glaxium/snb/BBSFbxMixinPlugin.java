@@ -55,6 +55,11 @@ public class BBSFbxMixinPlugin implements IMixinConfigPlugin
 
         if (mixinClassName.startsWith(FS_PACKAGE))
         {
+            if (mixinClassName.endsWith(".ModelInstanceArmorMixin"))
+            {
+                return fork == BBSFork.FS || fork == BBSFork.FS21 || fork == BBSFork.CML;
+            }
+
             if (fork == BBSFork.FS)
             {
                 /* BBS FS (2.7+) uses the 3-arg armor hinge only; track hiding stays
